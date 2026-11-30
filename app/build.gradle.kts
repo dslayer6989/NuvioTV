@@ -106,8 +106,11 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1070
-        versionName = "1.1.0-beta.7"
+        // Live TV releases are numbered by the build's run number so the app and its GitHub
+        // release tag share one version (1.2.8, 1.2.9) and the in-app update check can tell
+        // which is newer. The build workflow passes both; local builds keep the official values.
+        versionCode = providers.gradleProperty("nuvio.app.versionCode").orNull?.toIntOrNull() ?: 1070
+        versionName = providers.gradleProperty("nuvio.app.versionName").orNull ?: "1.1.0-beta.7"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -147,8 +150,9 @@ android {
         buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
-        // In-app updater (GitHub Releases)
-        buildConfigField("String", "GITHUB_OWNER", "\"NuvioMedia\"")
+        // In-app updater (GitHub Releases). This build is published by dslayer6989, so it must
+        // only ever offer dslayer6989's releases: NuvioMedia's builds have no Live TV in them.
+        buildConfigField("String", "GITHUB_OWNER", "\"dslayer6989\"")
         buildConfigField("String", "GITHUB_REPO", "\"NuvioTV\"")
     }
 

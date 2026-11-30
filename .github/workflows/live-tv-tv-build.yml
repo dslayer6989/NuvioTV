@@ -94,8 +94,20 @@ jobs:
 
       - name: Build the Android TV APK
         run: |
+          set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew :app:assembleFullRelease --stacktrace
+          # The build number IS the app's version, so the app and its release tag always agree on
+          # which build is newer (the in-app update check compares exactly those two strings).
+          # 1.2.x is above every version this app has shipped with, so installing this build over
+          # an older one is an upgrade, not a downgrade.
+          version_name="1.2.${GITHUB_RUN_NUMBER}"
+          version_code="$((1070 + GITHUB_RUN_NUMBER))"
+          echo "APP_VERSION_NAME=${version_name}" >> "${GITHUB_ENV}"
+          echo "This build is version ${version_name} (version code ${version_code})."
+          ./gradlew :app:assembleFullRelease \
+            -Pnuvio.app.versionName="${version_name}" \
+            -Pnuvio.app.versionCode="${version_code}" \
+            --stacktrace
 
       - name: Collect the APK
         run: |
@@ -110,6 +122,12 @@ jobs:
           "${aapt}" dump badging dist/Nuvio-LiveTV-Android-TV.apk > badging.txt
           grep -E "package:|application-label:|leanback" badging.txt | head
           grep -q "package: name='${APP_ID}'" badging.txt
+          # The APK must carry the same version as the release tag, or the update check will
+          # either nag forever or never fire. Stop here rather than publish a broken release.
+          if ! grep -q "versionName='${APP_VERSION_NAME}'" badging.txt; then
+            echo "::error::The APK says $(grep -o "versionName='[^']*'" badging.txt | head -1), expected versionName='${APP_VERSION_NAME}'."
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -121,6 +139,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="live-tv-tv-${GITHUB_RUN_NUMBER}"
-          printf 'Nuvio Live TV for Android TV, build %s.\nBuilt from commit %s. Installs next to official Nuvio (app id %s).\n' "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA}" "${APP_ID}" > notes.md
-          gh release create "${tag}" dist/Nuvio-LiveTV-Android-TV.apk --title "Nuvio Live TV (Android TV) — build ${GITHUB_RUN_NUMBER}" --notes-file notes.md --target "${GITHUB_SHA}" --latest
+          # The tag is the app version itself (v1.2.8), which is what the in-app update check reads.
+          tag="v${APP_VERSION_NAME}"
+          printf 'Nuvio Live TV for Android TV, version %s (build %s).\nBuilt from commit %s. Installs next to official Nuvio (app id %s).\nYour Android TV app checks this release page for updates.\n' "${APP_VERSION_NAME}" "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA}" "${APP_ID}" > notes.md
+          gh release create "${tag}" dist/Nuvio-LiveTV-Android-TV.apk --title "Nuvio Live TV (Android TV) — ${APP_VERSION_NAME}" --notes-file notes.md --target "${GITHUB_SHA}" --latest
